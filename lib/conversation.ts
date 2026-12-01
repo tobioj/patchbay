@@ -382,8 +382,9 @@ export async function buildMessages(chat: Chat, settings: Settings, access: Tool
   const hasFolders = access.roots.length > 0;
   const useTools =
     hasFolders || access.web || !!access.docs || access.github.length > 0 || !!access.terminal || !!access.skills?.length || !!access.helpers || !!access.helperRole?.docs;
-  // DeepSeek requires past reasoning when tools are in play; GLM always thinks and keeps it (preserved thinking).
-  const sendReasoning = useTools && (chat.thinking || access.provider === "glm");
+  // DeepSeek requires past reasoning when tools are in play; GLM always thinks and keeps it (preserved
+  // thinking). Your server doesn't get it back: its context window is small.
+  const sendReasoning = useTools && access.provider !== "server" && (chat.thinking || access.provider === "glm");
   // Calls Claude's servers ran (web search, code) are never sent back as tool calls here.
   const available = (name: string, server?: boolean) =>
     !server &&

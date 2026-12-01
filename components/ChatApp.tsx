@@ -71,6 +71,7 @@ type SettingsData = {
   key: KeyStatus;
   claudeKey: KeyStatus;
   glmKey: KeyStatus;
+  serverKey: KeyStatus; // configured = your server is connected
   searchKey: KeyStatus;
   githubKey: KeyStatus;
   models: Models;
@@ -136,8 +137,9 @@ export function ChatApp() {
   const [keyStatus, setKeyStatus] = useState<KeyStatus | null>(null);
   const [claudeKey, setClaudeKey] = useState<KeyStatus | null>(null);
   const [glmKey, setGlmKey] = useState<KeyStatus | null>(null);
-  const keys = useMemo<Keys>(() => ({ deepseek: keyStatus, claude: claudeKey, glm: glmKey }), [keyStatus, claudeKey, glmKey]);
-  const [models, setModels] = useState<Models>({ deepseek: DEEPSEEK_MODELS, claude: [], glm: GLM_MODELS });
+  const [serverKey, setServerKey] = useState<KeyStatus | null>(null);
+  const keys = useMemo<Keys>(() => ({ deepseek: keyStatus, claude: claudeKey, glm: glmKey, server: serverKey }), [keyStatus, claudeKey, glmKey, serverKey]);
+  const [models, setModels] = useState<Models>({ deepseek: DEEPSEEK_MODELS, claude: [], glm: GLM_MODELS, server: [] });
   const [summarizing, setSummarizing] = useState(false);
   const [searchKey, setSearchKey] = useState<KeyStatus | null>(null);
   const [githubKey, setGithubKey] = useState<KeyStatus | null>(null);
@@ -310,6 +312,7 @@ export function ChatApp() {
     setKeyStatus(data.key);
     setClaudeKey(data.claudeKey);
     setGlmKey(data.glmKey);
+    setServerKey(data.serverKey);
     setSearchKey(data.searchKey);
     setGithubKey(data.githubKey);
     setModels(data.models);
@@ -364,7 +367,7 @@ export function ChatApp() {
     api<SettingsData>("/api/settings")
       .then((data) => {
         applySettingsData(data);
-        setDraftPrefs((p) => ({ ...p, ...newChatModel({ settings: data.settings, keys: { deepseek: data.key, claude: data.claudeKey, glm: data.glmKey }, models: data.models }) }));
+        setDraftPrefs((p) => ({ ...p, ...newChatModel({ settings: data.settings, keys: { deepseek: data.key, claude: data.claudeKey, glm: data.glmKey, server: data.serverKey }, models: data.models }) }));
       })
       .catch(() => showToast("Couldn't load settings."));
     api<ProjectSummary[]>("/api/projects")
@@ -496,7 +499,7 @@ export function ChatApp() {
     const list = usableModels(models, keys);
     return list.length ? list : models.deepseek; // no key yet: show DeepSeek's models
   }, [keys, models]);
-  const info = modelInfoFor(prefs.model, models.claude);
+  const info = modelInfoFor(prefs.model, [...models.claude, ...models.server]);
   const ai = aiName(prefs.model);
   const limits: ProviderLimits = settings?.limits[info.provider] ?? { folders: true, edit: true, auto: true, commands: true, github: true, docs: true, search: true, code: false };
   // The mode that applies: Edit and Auto only where this provider may change files.
@@ -559,7 +562,7 @@ export function ChatApp() {
     if (patch.model && settings) {
       // Another provider: start from that provider's defaults. Same provider: keep the effort if
       // the new model takes it.
-      const next = modelInfoFor(patch.model, models.claude);
+      const next = modelInfoFor(patch.model, [...models.claude, ...models.server]);
       if (next.provider !== providerOf(prefs.model)) {
         patch = { ...providerDefaults(settings, next.provider), ...patch };
       }
@@ -1524,7 +1527,7 @@ export function ChatApp() {
             {keyMissing && (
               <div className="mt-8 flex max-w-lg items-center gap-3 rounded-2xl border border-line bg-surface px-4 py-3 text-[13.5px]">
                 <KeyRound size={18} className="shrink-0 text-accent" />
-                <span className="flex-1 text-muted">Add a DeepSeek, Claude or GLM API key to start chatting. It&apos;s stored securely on this computer.</span>
+                <span className="flex-1 text-muted">Add a DeepSeek, Claude or GLM API key, or connect your own server, to start chatting. It&apos;s stored securely on this computer.</span>
                 <Button variant="primary" onClick={() => setSettingsOpen(true)}>
                   Add key
                 </Button>
@@ -1626,6 +1629,7 @@ export function ChatApp() {
         keyStatus={keyStatus}
         claudeKey={claudeKey}
         glmKey={glmKey}
+        serverKey={serverKey}
         searchKey={searchKey}
         githubKey={githubKey}
         models={models}

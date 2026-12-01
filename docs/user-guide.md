@@ -39,7 +39,7 @@ You don't have to wait. Type and press **Enter** while the AI is still working; 
 
 ## Models, thinking and effort
 
-Pick the model per chat in the menu next to the send button. It lists DeepSeek's and GLM's models, and every Claude model your key can use. **Settings → Defaults for new chats** sets which model new chats start with. Details, prices and what each model can see: [Providers](providers.md).
+Pick the model per chat in the menu next to the send button. It lists DeepSeek's and GLM's models, every Claude model your key can use, and your own server's model if you've connected one. **Settings → Defaults for new chats** sets which model new chats start with. Details, prices and what each model can see: [Providers](providers.md).
 
 - **Think** turns step-by-step reasoning on or off. It's better for hard questions, but slower and uses more tokens. Some models always think (GLM, the newest Opus and Fable).
 - **Effort** (in the model menu) sets how hard the model thinks: DeepSeek High / Max, Claude Low to Max depending on the model, GLM Low / High / Max.

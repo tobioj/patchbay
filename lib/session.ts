@@ -1,10 +1,12 @@
 // One reply's conversation with the model, whichever provider it is. The chat route runs the
 // reply (tools, approvals, messages you send meanwhile) and asks the session for each step.
-// DeepSeek's and GLM's sessions are here (both take OpenAI-style requests); Claude's is in claude-session.ts.
+// DeepSeek's, GLM's and your server's sessions are here (all take OpenAI-style requests); Claude's is
+// in claude-session.ts.
 import "server-only";
 import type OpenAI from "openai";
 import { appendUser, userContent } from "./conversation";
 import { nearestEffort } from "./models";
+import type { ServerClient } from "./server";
 import type { AssistantStep, Chat, ToolCall, UserMessage } from "./types";
 
 export interface StepCallbacks {
@@ -92,11 +94,14 @@ export class DeepSeekSession implements ModelSession {
     const pending = new Map<number, { id: string; name: string; args: string }>();
     let finish: string | null = null;
     let usage: Record<string, unknown> | null = null;
+    let timings: Record<string, unknown> | null = null; // llama.cpp's own counts, in case it sends no usage
     const response = (await this.client.chat.completions.create(params as unknown as OpenAI.Chat.Completions.ChatCompletionCreateParamsStreaming, {
       signal,
     })) as AsyncIterable<OpenAI.Chat.Completions.ChatCompletionChunk>;
     for await (const chunk of response) {
       if (chunk.usage) usage = chunk.usage as unknown as Record<string, unknown>;
+      const t = (chunk as unknown as { timings?: Record<string, unknown> }).timings;
+      if (t) timings = t;
       const choice = chunk.choices?.[0];
       if (!choice) continue;
       const delta = choice.delta as { content?: string | null; reasoning_content?: string | null; tool_calls?: OpenAI.Chat.Completions.ChatCompletionChunk.Choice.Delta.ToolCall[] };
@@ -112,6 +117,10 @@ export class DeepSeekSession implements ModelSession {
       if (choice.finish_reason) finish = choice.finish_reason;
     }
 
+    if (!usage && timings) {
+      const n = (k: string) => (typeof timings![k] === "number" ? (timings![k] as number) : 0);
+      usage = { prompt_tokens: n("prompt_n") + n("cache_n"), completion_tokens: n("predicted_n"), prompt_tokens_details: { cached_tokens: n("cache_n") } };
+    }
     let stepUsage: StepUsage | null = null;
     if (usage) {
       const n = (k: string) => (typeof usage![k] === "number" ? (usage![k] as number) : 0);
@@ -190,5 +199,31 @@ export class GlmSession extends DeepSeekSession {
     if (finish === "model_context_window_exceeded") return "context";
     if (finish === "network_error") return "capacity";
     return super.finishOf(finish, calls);
+  }
+}
+
+// Your own server (llama.cpp and the like). Like DeepSeek, with these differences: the request uses
+// the server's name for its model; thinking is switched with the chat template's enable_thinking
+// (Qwen and others; models without it ignore it); past thinking isn't sent back, to save the small
+// context window; and replies are capped so a model stuck repeating itself can't run for an hour.
+export class ServerSession extends DeepSeekSession {
+  protected params(): Record<string, unknown> {
+    const { chat } = this;
+    const params: Record<string, unknown> = {
+      model: (this.client as ServerClient).modelName,
+      messages: this.messages,
+      stream: true,
+      stream_options: { include_usage: true },
+      chat_template_kwargs: { enable_thinking: chat.thinking },
+      max_tokens: chat.thinking ? 16_384 : 8192,
+      temperature: chat.thinking ? 0.6 : 0.2,
+    };
+    if (this.tools.length) params.tools = this.tools;
+    if (this.tools.length && this.answerNow) params.tool_choice = "none";
+    return params;
+  }
+
+  protected get thinks() {
+    return false;
   }
 }

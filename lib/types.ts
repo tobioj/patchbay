@@ -84,7 +84,7 @@ export interface ProcessInfo {
   projectId: string;
   projectName: string;
   chatId: string | null;
-  by: "deepseek" | "claude" | "glm" | "you";
+  by: "deepseek" | "claude" | "glm" | "server" | "you";
   background: boolean;
   sandboxed: boolean;
   status: ProcessStatus;
@@ -308,6 +308,7 @@ export interface Settings {
   claudeThinking: boolean; // Claude defaults
   claudeEffort: Effort;
   glmEffort: Effort; // GLM defaults (it always thinks): low, high or max
+  server: ServerConfig; // your own OpenAI-compatible server (url "" = not set up)
   limits: ProviderLimitsMap; // what each provider may ever do
   claudeMaxSearches: number; // web searches per reply
   claudeBlockedSites: string[]; // sites Claude's web search and page reading never use
@@ -325,6 +326,14 @@ export interface Settings {
   docsFolder: string; // where the AI saves docs for chats outside a project ("" = off)
   docsAutoSave: string[]; // docs (absolute paths) the AI may save without asking
   githubRepos: string[]; // master allowlist of "owner/name" repos the AI may read
+}
+
+// Your own server: where it is and what it serves (found by connecting; see server.ts). Its access
+// key, if it has one, is kept with the other keys.
+export interface ServerConfig {
+  url: string; // e.g. https://something.trycloudflare.com (no /v1)
+  model: string; // the server's name for its model, e.g. "qwen-coding"
+  context: number; // its context window, in tokens (0 = unknown)
 }
 
 export interface KeyStatus {

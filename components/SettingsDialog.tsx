@@ -3,8 +3,8 @@ import { CheckCircle2, Globe, KeyRound, Keyboard, Loader2, MessageSquareText, Pa
 import { useState } from "react";
 import { api } from "@/lib/client";
 import { EFFORT_SHORT, EFFORTS, PROVIDER_NAME, PROVIDERS, type ModelInfo, type Provider } from "@/lib/models";
-import type { KeyStatus, Settings } from "@/lib/types";
-import { ProviderCard } from "./ProviderSettings";
+import type { KeyStatus, ServerConfig, Settings } from "@/lib/types";
+import { ProviderCard, ServerCard } from "./ProviderSettings";
 import { SkillsSection } from "./SkillsSettings";
 import { DocsSection, GitHubSection } from "./SettingsSections";
 import { Button, Fold, FoldSection, Modal, Segmented, Switch } from "./ui";
@@ -38,6 +38,7 @@ interface Props {
   keyStatus: KeyStatus | null;
   claudeKey: KeyStatus | null;
   glmKey: KeyStatus | null;
+  serverKey: KeyStatus | null;
   searchKey: KeyStatus | null;
   githubKey: KeyStatus | null;
   models: Record<Provider, ModelInfo[]>;
@@ -59,6 +60,7 @@ function SettingsForm({
   keyStatus,
   claudeKey,
   glmKey,
+  serverKey,
   searchKey,
   githubKey,
   models,
@@ -71,6 +73,8 @@ function SettingsForm({
   const [status, setStatus] = useState<KeyStatus | null>(keyStatus);
   const [claudeStatus, setClaudeStatus] = useState<KeyStatus | null>(claudeKey);
   const [glmStatus, setGlmStatus] = useState<KeyStatus | null>(glmKey);
+  const [serverStatus, setServerStatus] = useState<KeyStatus | null>(serverKey);
+  const [server, setServer] = useState<ServerConfig>(settings.server);
   const [busy, setBusy] = useState<string | null>(null);
   const [theme, setTheme] = useState<Theme>(() => (localStorage.getItem("theme") as Theme) || "system");
   const [tavilyKey, setTavilyKey] = useState("");
@@ -121,7 +125,12 @@ function SettingsForm({
   };
 
   // The default model can be any model you have a key for.
-  const keyed: Record<Provider, boolean> = { deepseek: !!status?.configured, claude: !!claudeStatus?.configured, glm: !!glmStatus?.configured };
+  const keyed: Record<Provider, boolean> = {
+    deepseek: !!status?.configured,
+    claude: !!claudeStatus?.configured,
+    glm: !!glmStatus?.configured,
+    server: !!serverStatus?.configured,
+  };
   const choices = PROVIDERS.flatMap((p) => (keyed[p] ? models[p] : []));
   const defaultChoices = choices.length ? choices : models.deepseek;
   const hasClaude = keyed.claude;
@@ -153,7 +162,8 @@ function SettingsForm({
           summary={PROVIDERS.filter((p) => keyed[p]).map((p) => PROVIDER_NAME[p]).join(" · ") || "No keys yet"}
         >
           <Fold label="How this works">
-            Add a key for DeepSeek, Claude, GLM or any of them, and pick the model in each chat. Keys are saved right away; the switches below are saved with
+            Add a key for DeepSeek, Claude, GLM or any of them, or connect a model on your own server, and pick the model in each chat. Keys and
+            servers are saved right away; the switches below are saved with
             <b> Save</b>.
           </Fold>
           <div className="grid gap-3 lg:grid-cols-2">
@@ -236,6 +246,17 @@ function SettingsForm({
                 </p>
               </Fold>
             </ProviderCard>
+            <ServerCard
+              status={serverStatus}
+              server={server}
+              limits={draft.limits.server}
+              onLimits={(l) => setDraft({ ...draft, limits: { ...draft.limits, server: l } })}
+              onChanged={(s, st) => {
+                setServer(s);
+                setServerStatus(st);
+                onKeysChanged();
+              }}
+            />
           </div>
         </FoldSection>
 

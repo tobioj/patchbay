@@ -63,7 +63,7 @@ async function saveWindows(service: string, value: string): Promise<void> {
   await fs.writeFile(dpapiFile(service), encrypted);
 }
 
-export type SecretName = "deepseek" | "anthropic" | "glm" | "tavily" | "github";
+export type SecretName = "deepseek" | "anthropic" | "glm" | "server" | "tavily" | "github";
 
 const SECRETS: Record<SecretName, { service: string; env: string; pattern: RegExp; label: string }> = {
   // Same Keychain entry the `deepseek` terminal command uses.
@@ -71,6 +71,9 @@ const SECRETS: Record<SecretName, { service: string; env: string; pattern: RegEx
   anthropic: { service: "anthropic-api-key", env: "ANTHROPIC_API_KEY", pattern: /^[A-Za-z0-9_\-]{20,300}$/, label: "Claude API key" },
   // Z.ai keys look like "<id>.<secret>".
   glm: { service: "glm-api-key", env: "GLM_API_KEY", pattern: /^[A-Za-z0-9_\-.]{20,300}$/, label: "GLM API key" },
+  // Your own server's access key (e.g. llama-server --api-key). Only letters, digits and - _ . ~ + / =
+  // so it can't break the Keychain command below.
+  server: { service: "patchbay-server-key", env: "PATCHBAY_SERVER_API_KEY", pattern: /^[A-Za-z0-9_\-.~+/=]{8,300}$/, label: "server access key" },
   tavily: { service: "tavily-api-key", env: "TAVILY_API_KEY", pattern: /^[A-Za-z0-9_\-.]{10,200}$/, label: "Tavily API key" },
   github: { service: "github-token", env: "GITHUB_TOKEN", pattern: /^[A-Za-z0-9_]{20,255}$/, label: "GitHub token" },
 };
@@ -121,6 +124,14 @@ export async function secretStatus(name: SecretName): Promise<KeyStatus> {
 
 export function forgetCachedSecret(name: SecretName) {
   cache.delete(name);
+}
+
+// Throws the same message saveSecret would for a value that doesn't look right.
+export function checkSecret(name: SecretName, value: string): string {
+  const def = SECRETS[name];
+  const trimmed = value.trim();
+  if (!def.pattern.test(trimmed)) throw new Error(`That doesn't look like a ${def.label}.`);
+  return trimmed;
 }
 
 export async function saveSecret(name: SecretName, value: string): Promise<KeyStatus> {

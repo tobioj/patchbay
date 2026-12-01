@@ -1,10 +1,10 @@
-// The AI providers (DeepSeek, Claude and GLM), what each model can do, and what it costs.
-// Shared by the server and the browser. Claude's model list comes from your key (see claude.ts);
-// DeepSeek's and GLM's are fixed below.
+// The AI providers (DeepSeek, Claude, GLM and your own server), what each model can do, and what it
+// costs. Shared by the server and the browser. Claude's model list comes from your key (see claude.ts);
+// DeepSeek's and GLM's are fixed below; your server's comes from the server itself (see server.ts).
 
-export type Provider = "deepseek" | "claude" | "glm";
-export const PROVIDERS: Provider[] = ["deepseek", "claude", "glm"];
-export const PROVIDER_NAME: Record<Provider, string> = { deepseek: "DeepSeek", claude: "Claude", glm: "GLM" };
+export type Provider = "deepseek" | "claude" | "glm" | "server";
+export const PROVIDERS: Provider[] = ["deepseek", "claude", "glm", "server"];
+export const PROVIDER_NAME: Record<Provider, string> = { deepseek: "DeepSeek", claude: "Claude", glm: "GLM", server: "Your server" };
 // Providers that take OpenAI-style requests (Claude has its own).
 export type OpenAIProvider = Exclude<Provider, "claude">;
 
@@ -112,10 +112,43 @@ export const GLM_MODELS: ModelInfo[] = [
 
 // The models whose details are fixed here (not fetched from a key).
 export const FIXED_MODELS: ModelInfo[] = [...DEEPSEEK_MODELS, ...GLM_MODELS];
-// The cheap model each OpenAI-style provider uses for titles and summaries.
-export const SMALL_MODEL: Record<OpenAIProvider, string> = { deepseek: "deepseek-flash", glm: "glm-5.3-flash" };
+// The cheap model each paid OpenAI-style provider uses for titles and summaries. (Your server uses
+// its own model for those.)
+export const SMALL_MODEL: Record<Exclude<OpenAIProvider, "server">, string> = { deepseek: "deepseek-flash", glm: "glm-5.3-flash" };
 
-export const providerOf = (model: string): Provider => (model.startsWith("deepseek") ? "deepseek" : model.startsWith("glm") ? "glm" : "claude");
+// ---------- Your own server ----------
+// Any server with an OpenAI-compatible chat API (llama.cpp, vLLM, Ollama…), on this computer or
+// reached through a tunnel. It serves one model; in chats its id is "server-" + that model's name, so
+// providerOf() can tell it apart. The request uses the server's own name for it (see server.ts).
+
+export const SERVER_PREFIX = "server-";
+export const DEFAULT_SERVER_CONTEXT = 32_768; // used when the server doesn't say
+
+export function serverModelId(name: string): string {
+  const slug = name.toLowerCase().replace(/[^a-z0-9.\-]+/g, "-").replace(/^[-.]+|-+$/g, "").slice(0, 90);
+  return SERVER_PREFIX + (slug || "model");
+}
+
+export function serverModelInfo(id: string, name?: string, context?: number): ModelInfo {
+  const ctx = context && context > 0 ? context : DEFAULT_SERVER_CONTEXT;
+  return {
+    id,
+    provider: "server",
+    label: name || id.slice(SERVER_PREFIX.length),
+    family: "Your server",
+    description: `${formatContext(ctx)} context · runs on your server, no per-token cost`,
+    vision: false,
+    pdf: false,
+    context: ctx,
+    maxOutput: Math.min(16_384, Math.floor(ctx / 2)),
+    efforts: [],
+    thinking: "toggle", // models that can't think just ignore the switch
+    summarize: "app",
+  };
+}
+
+export const providerOf = (model: string): Provider =>
+  model.startsWith("deepseek") ? "deepseek" : model.startsWith("glm") ? "glm" : model.startsWith(SERVER_PREFIX) ? "server" : "claude";
 export const aiName = (model: string) => PROVIDER_NAME[providerOf(model)];
 export const validModelId = (v: unknown): v is string => typeof v === "string" && /^[a-z0-9][a-z0-9.\-]{2,100}$/.test(v);
 
@@ -139,6 +172,7 @@ const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 export function labelFromId(id: string): string {
   const d = FIXED_MODELS.find((m) => m.id === id);
   if (d) return d.label;
+  if (id.startsWith(SERVER_PREFIX)) return id.slice(SERVER_PREFIX.length);
   const p = parseClaudeId(id);
   if (p) return `${cap(p.family)} ${p.major}${p.minor ? `.${p.minor}` : ""}`;
   if (id.endsWith("mythos-preview")) return "Mythos Preview";
@@ -222,13 +256,15 @@ export function finishModelInfo(info: ModelInfo): ModelInfo {
   return info;
 }
 
-// Details for any model id: DeepSeek's and GLM's are fixed; for Claude, a guess when it isn't in your key's list.
-export function modelInfoFor(id: string, claude: ModelInfo[] = []): ModelInfo {
+// Details for any model id: DeepSeek's and GLM's are fixed; Claude's and your server's come in
+// `fetched` (for Claude, a guess when it isn't in your key's list).
+export function modelInfoFor(id: string, fetched: ModelInfo[] = []): ModelInfo {
   const fixed = FIXED_MODELS.find((m) => m.id === id);
   if (fixed) return fixed;
+  if (providerOf(id) === "server") return fetched.find((m) => m.id === id) ?? serverModelInfo(id);
   // A GLM model that isn't listed (any more): treat it like the flagship.
   if (providerOf(id) === "glm") return { ...GLM_MODELS[0], id, label: id, description: undefined, vision: false };
-  return claude.find((m) => m.id === id) ?? guessModelInfo(id);
+  return fetched.find((m) => m.id === id) ?? guessModelInfo(id);
 }
 
 // Thinking and effort for a new chat (or a chat switched to another provider): that provider's defaults.
@@ -238,6 +274,7 @@ export function providerDefaults(
 ): { thinking: boolean; effort: Effort } {
   if (provider === "claude") return { thinking: s.claudeThinking, effort: s.claudeEffort };
   if (provider === "glm") return { thinking: true, effort: s.glmEffort }; // GLM always thinks
+  if (provider === "server") return { thinking: false, effort: s.effort }; // a model on your own GPU: thinking is slow, so it starts off
   return { thinking: s.thinking, effort: s.effort };
 }
 
@@ -293,7 +330,9 @@ export function formatPrice(id: string): string | null {
 }
 
 export function formatContext(tokens: number): string {
-  return tokens >= 1_000_000 ? `${tokens / 1_000_000}M` : `${Math.round(tokens / 1000)}K`;
+  if (tokens >= 1_000_000) return `${tokens / 1_000_000}M`;
+  // Servers count in powers of two: 32,768 tokens is "32K", not "33K".
+  return tokens % 1024 === 0 ? `${tokens / 1024}K` : `${Math.round(tokens / 1000)}K`;
 }
 
 // ---------- Per-provider limits ----------

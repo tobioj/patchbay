@@ -31,8 +31,9 @@ export const DEFAULT_SETTINGS: Settings = {
   claudeThinking: true,
   claudeEffort: "medium",
   glmEffort: "high",
-  // DeepSeek keeps everything it could do before; Claude and GLM start with nothing, and you switch on what you want.
-  limits: { deepseek: { ...ALL_ALLOWED, code: false }, claude: { ...NONE_ALLOWED }, glm: { ...NONE_ALLOWED } },
+  server: { url: "", model: "", context: 0 },
+  // DeepSeek keeps everything it could do before; the others start with nothing, and you switch on what you want.
+  limits: { deepseek: { ...ALL_ALLOWED, code: false }, claude: { ...NONE_ALLOWED }, glm: { ...NONE_ALLOWED }, server: { ...NONE_ALLOWED } },
   claudeMaxSearches: 5,
   claudeBlockedSites: [],
   claudeFallback: true,
@@ -175,7 +176,7 @@ export async function deleteChat(id: string): Promise<void> {
 }
 
 // Keys only land here on machines without a macOS Keychain.
-type StoredSettings = Settings & { apiKey?: string; anthropicKey?: string; glmKey?: string; tavilyKey?: string; githubToken?: string };
+type StoredSettings = Settings & { apiKey?: string; anthropicKey?: string; glmKey?: string; serverKey?: string; tavilyKey?: string; githubToken?: string };
 
 async function readStoredSettings(): Promise<StoredSettings> {
   try {
@@ -185,12 +186,19 @@ async function readStoredSettings(): Promise<StoredSettings> {
       deepseek: { ...DEFAULT_SETTINGS.limits.deepseek, ...stored.limits?.deepseek },
       claude: { ...DEFAULT_SETTINGS.limits.claude, ...stored.limits?.claude },
       glm: { ...DEFAULT_SETTINGS.limits.glm, ...stored.limits?.glm },
+      server: { ...DEFAULT_SETTINGS.limits.server, ...stored.limits?.server },
     };
-    return { ...DEFAULT_SETTINGS, ...stored, limits };
+    return { ...DEFAULT_SETTINGS, ...stored, limits, server: { ...DEFAULT_SETTINGS.server, ...stored.server } };
   } catch {
     return {
       ...DEFAULT_SETTINGS,
-      limits: { deepseek: { ...DEFAULT_SETTINGS.limits.deepseek }, claude: { ...DEFAULT_SETTINGS.limits.claude }, glm: { ...DEFAULT_SETTINGS.limits.glm } },
+      server: { ...DEFAULT_SETTINGS.server },
+      limits: {
+        deepseek: { ...DEFAULT_SETTINGS.limits.deepseek },
+        claude: { ...DEFAULT_SETTINGS.limits.claude },
+        glm: { ...DEFAULT_SETTINGS.limits.glm },
+        server: { ...DEFAULT_SETTINGS.limits.server },
+      },
     };
   }
 }
@@ -198,7 +206,7 @@ async function readStoredSettings(): Promise<StoredSettings> {
 // Settings as the browser sees them — never includes API keys.
 export async function getSettings(): Promise<Settings> {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const { apiKey, anthropicKey, glmKey, tavilyKey, githubToken, ...rest } = await readStoredSettings();
+  const { apiKey, anthropicKey, glmKey, serverKey, tavilyKey, githubToken, ...rest } = await readStoredSettings();
   return rest;
 }
 
@@ -228,6 +236,7 @@ export async function saveSettings(patch: Partial<Settings>): Promise<Settings> 
       deepseek: { ...validLimits(patch.limits.deepseek, current.limits.deepseek), code: false },
       claude: validLimits(patch.limits.claude, current.limits.claude),
       glm: { ...validLimits(patch.limits.glm, current.limits.glm), code: false },
+      server: { ...validLimits(patch.limits.server, current.limits.server), code: false },
     };
   }
   if (typeof patch.claudeMaxSearches === "number") next.claudeMaxSearches = Math.max(1, Math.min(50, Math.round(patch.claudeMaxSearches)));
@@ -261,6 +270,15 @@ export async function saveSettings(patch: Partial<Settings>): Promise<Settings> 
   return getSettings();
 }
 
+// Your own server's address and model. Saved only by connecting to it (see api/settings/server),
+// never by the Settings form, so a form opened before connecting can't overwrite it.
+export async function saveServerConfig(server: Settings["server"]): Promise<Settings> {
+  const current = await readStoredSettings();
+  current.server = { url: server.url, model: server.model, context: Math.max(0, Math.round(server.context) || 0) };
+  await writeJson(SETTINGS_FILE, current);
+  return getSettings();
+}
+
 // "Save without asking" for one doc (added from an approval card).
 export async function allowDocAutoSave(absPath: string): Promise<void> {
   const current = await readStoredSettings();
@@ -271,7 +289,7 @@ export async function allowDocAutoSave(absPath: string): Promise<void> {
 }
 
 // Fallback key storage for machines without a macOS Keychain.
-const SECRET_FIELDS = { deepseek: "apiKey", anthropic: "anthropicKey", glm: "glmKey", tavily: "tavilyKey", github: "githubToken" } as const;
+const SECRET_FIELDS = { deepseek: "apiKey", anthropic: "anthropicKey", glm: "glmKey", server: "serverKey", tavily: "tavilyKey", github: "githubToken" } as const;
 
 export async function getStoredSecret(name: keyof typeof SECRET_FIELDS): Promise<string | undefined> {
   return (await readStoredSettings())[SECRET_FIELDS[name]] || undefined;

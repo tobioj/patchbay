@@ -29,6 +29,7 @@ Patchbay grows in steps, and each step is usable on its own. This page lists wha
 - [x] DeepSeek (V4.1 Flash, V4 Pro)
 - [x] Claude (every model your key can use), with web search, code execution and model fallback
 - [x] GLM (GLM-5.3, GLM-5.3 Flash)
+- [x] Your own server: any OpenAI-compatible server (llama.cpp, vLLM, Ollama), local or through a tunnel
 - [x] Per-provider permission switches, off by default for new providers
 
 **Platforms**

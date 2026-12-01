@@ -2,7 +2,7 @@
 
 Patchbay doesn't sell or proxy access to any model. You bring your own API key for each provider you want, the app talks to that provider directly from your computer, and you pay the provider for what you use. This page covers each supported provider: where to get a key, the models, what they cost, and what's special about them.
 
-**Contents:** [At a glance](#at-a-glance) · [DeepSeek](#deepseek) · [Claude (Anthropic)](#claude-anthropic) · [GLM (Z.ai)](#glm-zai) · [What each AI may do](#what-each-ai-may-do) · [Web search](#web-search) · [Thinking and effort](#thinking-and-effort) · [Costs](#costs) · [Adding another provider](#adding-another-provider)
+**Contents:** [At a glance](#at-a-glance) · [DeepSeek](#deepseek) · [Claude (Anthropic)](#claude-anthropic) · [GLM (Z.ai)](#glm-zai) · [Your own server](#your-own-server) · [What each AI may do](#what-each-ai-may-do) · [Web search](#web-search) · [Thinking and effort](#thinking-and-effort) · [Costs](#costs) · [Adding another provider](#adding-another-provider)
 
 ## At a glance
 
@@ -76,6 +76,27 @@ Claude-only features:
 - **GLM Coding Plan can't be used.** Z.ai only allows Coding Plan subscriptions in its supported tools (Claude Code, Cline, Cursor…) and can restrict or ban accounts that use them elsewhere, so Patchbay always uses the pay-as-you-go endpoint.
 - **Your GLM key only ever goes to Z.ai** (`api.z.ai`). Patchbay ignores other tools' `ZAI_*` and `ANTHROPIC_BASE_URL` settings.
 
+## Your own server
+
+A model you run yourself, on any server with an OpenAI-compatible chat API: llama.cpp's `llama-server`, vLLM, Ollama and the like. It can be on this computer, on your network, or anywhere else through a tunnel, for example a model on a Google Colab GPU.
+
+**Connect:** **Settings → AI providers → Your server**: paste the server's address and its access key (llama-server's `--api-key`), then click **Connect**. Patchbay asks the server which model it serves and how big its context window is, and checks the key with a one-token request. The model then appears in the model menu under **Your server**.
+
+| | |
+|---|---|
+| **Cost** | Nothing per token: you pay for the machine (for example Colab compute units). Replies show $0. |
+| **Thinking** | **Think** switches it per chat (sent as the chat template's `enable_thinking`, which Qwen and similar models use). Off by default: on a single GPU it's slow. |
+| **Context window** | Whatever the server was started with (llama.cpp reports it; otherwise 32K is assumed). Long chats are summarized by the same model at 80% of it. |
+| **Images and PDFs** | Not sent as images; PDFs as their text. |
+| **Permissions to start with** | All off, like Claude and GLM. |
+| **Titles and summaries** | Written by the same model, without thinking. |
+
+- **A new address each session.** A Colab session with a free Cloudflare tunnel gets a new address every time. Paste it and click **Connect** again; the key is kept, so leave the key box empty.
+- **Edits and commands run on your computer**, under the same approvals, modes and macOS sandbox as every other AI. The server only generates text.
+- **The address must be https**, except for this computer and private networks (home or office, Tailscale), so the key never travels unencrypted. Requests never follow redirects, so the key only reaches the address you entered.
+- **Speed** depends on the GPU. A 27B model on one L4 writes about 14 tokens a second, and a coding task takes several steps, so expect it to be much slower than the paid APIs.
+- One server and one model at a time. To switch, connect another address.
+
 ## What each AI may do
 
 **Settings → AI providers → What … may do** has a set of switches for each provider:
@@ -91,14 +112,14 @@ Claude-only features:
 | **Web search** | Search the web and read pages |
 | **Code execution** | Claude only: run code in Anthropic's sandbox |
 
-**Claude and GLM start with every switch off**; switch on what you want. DeepSeek starts with them on (it had these abilities before the switches existed). These switches sit **above** each project's and chat's own settings: off means off everywhere, and the matching buttons in chats are greyed out. Clicking a greyed-out button takes you to the switch. How the layers combine: [Architecture → Permissions](architecture.md#permissions).
+**Claude, GLM and your server start with every switch off**; switch on what you want. DeepSeek starts with them on (it had these abilities before the switches existed). These switches sit **above** each project's and chat's own settings: off means off everywhere, and the matching buttons in chats are greyed out. Clicking a greyed-out button takes you to the switch. How the layers combine: [Architecture → Permissions](architecture.md#permissions).
 
 ## Web search
 
 | Chat's AI | How it searches | What you need |
 |---|---|---|
 | **Claude** | Claude's own search tool, run by Anthropic | Nothing extra; allow **Web search** for Claude |
-| **DeepSeek** and **GLM** | Through the service picked in **Settings → Web search** | That setting turned on, plus the matching key |
+| **DeepSeek**, **GLM** and **your server** | Through the service picked in **Settings → Web search** | That setting turned on, plus the matching key |
 
 For DeepSeek and GLM, **Settings → Web search** offers two services:
 

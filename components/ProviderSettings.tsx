@@ -1,11 +1,12 @@
 "use client";
-// Settings for each AI provider: its API key (save, test, remove) and what it may ever do.
+// Settings for each AI provider: its API key (save, test, remove) and what it may ever do. Your own
+// server has its own card: an address as well as a key, and it's connected rather than just saved.
 import clsx from "clsx";
-import { CheckCircle2, KeyRound, Loader2, Trash2, XCircle } from "lucide-react";
+import { CheckCircle2, KeyRound, Loader2, Server, Trash2, XCircle } from "lucide-react";
 import { useState } from "react";
 import { api } from "@/lib/client";
-import { LIMIT_KEYS, LIMIT_LABELS, PROVIDER_NAME, type Provider, type ProviderLimits } from "@/lib/models";
-import type { KeyStatus } from "@/lib/types";
+import { formatContext, LIMIT_KEYS, LIMIT_LABELS, PROVIDER_NAME, type Provider, type ProviderLimits } from "@/lib/models";
+import type { KeyStatus, ServerConfig } from "@/lib/types";
 import { Button, Fold, Switch } from "./ui";
 
 const SOURCE: Record<NonNullable<KeyStatus["source"]>, string> = {
@@ -15,7 +16,9 @@ const SOURCE: Record<NonNullable<KeyStatus["source"]>, string> = {
   settings: "saved in data/settings.json",
 };
 
-const KEY_INFO: Record<Provider, { secret: string; env: string; where: string; placeholder: string }> = {
+type KeyedProvider = Exclude<Provider, "server">;
+
+const KEY_INFO: Record<KeyedProvider, { secret: string; env: string; where: string; placeholder: string }> = {
   deepseek: { secret: "deepseek", env: "DEEPSEEK_API_KEY", where: "platform.deepseek.com → API keys", placeholder: "sk-…" },
   claude: { secret: "anthropic", env: "ANTHROPIC_API_KEY", where: "console.anthropic.com → API keys (billed per use, separately from a Claude.ai plan)", placeholder: "sk-ant-…" },
   glm: { secret: "glm", env: "GLM_API_KEY", where: "z.ai → API Keys (billed per use from your Z.ai balance)", placeholder: "Your Z.ai API key" },
@@ -31,7 +34,7 @@ export function ProviderCard({
   onKeyChanged,
   children,
 }: {
-  provider: Provider;
+  provider: KeyedProvider;
   status: KeyStatus | null;
   limits: ProviderLimits;
   onLimits: (l: ProviderLimits) => void;
@@ -89,15 +92,6 @@ export function ProviderCard({
     }
   };
 
-  const keys = LIMIT_KEYS.filter((k) => provider === "claude" || k !== "code");
-  const set = (k: keyof ProviderLimits, v: boolean) => {
-    const next = { ...limits, [k]: v };
-    // Auto mode is a kind of changing files: it needs Change files, and turning that off turns Auto off.
-    if (k === "auto" && v) next.edit = true;
-    if (k === "edit" && !v) next.auto = false;
-    onLimits(next);
-  };
-
   return (
     <div className="rounded-xl border border-line bg-app p-3.5">
       <div className="mb-1 flex items-center gap-2 text-[14px] font-semibold">
@@ -149,6 +143,25 @@ export function ProviderCard({
         </div>
       )}
 
+      <LimitSwitches provider={provider} limits={limits} onLimits={onLimits} />
+      {children}
+    </div>
+  );
+}
+
+// What a provider may ever do.
+function LimitSwitches({ provider, limits, onLimits }: { provider: Provider; limits: ProviderLimits; onLimits: (l: ProviderLimits) => void }) {
+  const name = PROVIDER_NAME[provider];
+  const keys = LIMIT_KEYS.filter((k) => provider === "claude" || k !== "code");
+  const set = (k: keyof ProviderLimits, v: boolean) => {
+    const next = { ...limits, [k]: v };
+    // Auto mode is a kind of changing files: it needs Change files, and turning that off turns Auto off.
+    if (k === "auto" && v) next.edit = true;
+    if (k === "edit" && !v) next.auto = false;
+    onLimits(next);
+  };
+  return (
+    <>
       <div className="mt-3.5 text-[12.5px] font-medium">What {name} may do</div>
       <Fold label="How these switches work" className="mb-1.5">
         They apply everywhere, on top of each project&apos;s and chat&apos;s own switches. Off means off, whatever a project or chat says: the
@@ -167,7 +180,158 @@ export function ProviderCard({
           </div>
         ))}
       </div>
-      {children}
+    </>
+  );
+}
+
+type ServerReply = { ok: boolean; error?: string; server?: ServerConfig; contextKnown?: boolean; status?: KeyStatus };
+
+const hostOf = (url: string) => {
+  try {
+    return new URL(url).host;
+  } catch {
+    return url;
+  }
+};
+
+// Your own server: an address (which changes with each Colab session), an optional access key, and
+// the model and context window found by connecting.
+export function ServerCard({
+  status,
+  server,
+  limits,
+  onLimits,
+  onChanged,
+}: {
+  status: KeyStatus | null; // configured = connected; hint = the saved key's last 4 characters
+  server: ServerConfig;
+  limits: ProviderLimits;
+  onLimits: (l: ProviderLimits) => void;
+  onChanged: (server: ServerConfig, status: KeyStatus) => void; // connected or removed: reload the model list
+}) {
+  const connected = !!status?.configured && !!server.url;
+  const [url, setUrl] = useState(server.url);
+  const [key, setKey] = useState("");
+  const [busy, setBusy] = useState<"connect" | "test" | "remove" | null>(null);
+  const [msg, setMsg] = useState<Msg>(null);
+
+  const describe = (r: ServerReply) =>
+    `Connected to ${r.server!.model}, ${formatContext(r.server!.context)} context.` +
+    (r.contextKnown ? "" : " The server didn't say its context window, so Patchbay assumes this.");
+
+  const connect = async () => {
+    setBusy("connect");
+    setMsg({ ok: true, text: "Connecting… (a sleeping server can take a minute)" });
+    try {
+      const r = await api<ServerReply>("/api/settings/server", { method: "POST", json: { url, key } });
+      if (!r.ok || !r.server) {
+        setMsg({ ok: false, text: r.error ?? "Couldn't connect." });
+        return;
+      }
+      setKey("");
+      setUrl(r.server.url);
+      setMsg({ ok: true, text: describe(r) });
+      onChanged(r.server, r.status!);
+    } catch (e) {
+      setMsg({ ok: false, text: (e as Error).message });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const test = async () => {
+    setBusy("test");
+    setMsg(null);
+    const r = await api<ServerReply>("/api/settings/test?provider=server", { method: "POST" }).catch((e) => ({ ok: false, error: (e as Error).message }) as ServerReply);
+    setMsg(r.ok && r.server ? { ok: true, text: describe(r) } : { ok: false, text: r.error ?? "Test failed." });
+    if (r.ok && r.server && status) onChanged(r.server, status);
+    setBusy(null);
+  };
+
+  const remove = async () => {
+    if (!window.confirm("Forget your server and its access key?\n\nChats that use it won't work until you connect it again. Your chats are kept.")) return;
+    setBusy("remove");
+    setMsg(null);
+    try {
+      const s = await api<KeyStatus>("/api/settings/server", { method: "DELETE" });
+      setUrl("");
+      setMsg({ ok: true, text: "Server forgotten." });
+      onChanged({ url: "", model: "", context: 0 }, s);
+    } catch (e) {
+      setMsg({ ok: false, text: (e as Error).message });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const input = "h-9 min-w-40 flex-1 rounded-lg border border-line bg-surface px-3 font-mono text-[13px] outline-none focus:border-line-strong";
+  return (
+    <div className="rounded-xl border border-line bg-app p-3.5">
+      <div className="mb-1 flex items-center gap-2 text-[14px] font-semibold">
+        <Server size={15} /> {PROVIDER_NAME.server}
+      </div>
+      <p className="text-[12.5px] text-muted">
+        {connected ? (
+          <>
+            <span className="font-medium text-fg">{server.model}</span> at <span className="font-mono">{hostOf(server.url)}</span>, {formatContext(server.context)}{" "}
+            context{status?.hint ? <>, key ending in <span className="font-mono">…{status.hint}</span></> : ", no key"}.
+          </>
+        ) : (
+          <>Not connected.</>
+        )}
+      </p>
+      <Fold label="About your server" className="mb-2.5">
+        A model you run yourself on any server with an OpenAI-compatible API (llama.cpp&apos;s llama-server, vLLM, Ollama…), on this computer or
+        elsewhere through a tunnel, like a model on Google Colab. Connect finds its model and context window and checks the key; it costs nothing per
+        token. The access key (llama-server&apos;s <span className="font-mono">--api-key</span>) is stored like your other keys and only ever sent to this
+        address. A new Colab session gives a new address: paste it and click Connect again; the key is kept. Edits and commands run on this computer,
+        under the same approvals and sandbox as every other AI.
+      </Fold>
+      <div className="grid gap-2">
+        <input
+          type="url"
+          value={url}
+          onChange={(e) => setUrl(e.target.value)}
+          placeholder="https://…trycloudflare.com"
+          autoComplete="off"
+          spellCheck={false}
+          aria-label="Server address"
+          className={input}
+        />
+        <div className="flex flex-wrap gap-2">
+          <input
+            type="password"
+            value={key}
+            onChange={(e) => setKey(e.target.value)}
+            placeholder={status?.hint ? `Key …${status.hint} saved (paste to replace)` : "Access key (if it has one)"}
+            autoComplete="off"
+            aria-label="Server access key"
+            className={input}
+          />
+          <Button variant="primary" onClick={connect} disabled={!url.trim() || !!busy}>
+            {busy === "connect" && <Loader2 size={14} className="animate-spin" />}
+            Connect
+          </Button>
+          {connected && (
+            <Button onClick={test} disabled={!!busy}>
+              {busy === "test" && <Loader2 size={14} className="animate-spin" />}
+              Test
+            </Button>
+          )}
+          {(connected || status?.hint) && status?.source !== "env" && (
+            <Button variant="ghost" onClick={remove} disabled={!!busy}>
+              {busy === "remove" ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
+              Remove
+            </Button>
+          )}
+        </div>
+      </div>
+      {msg && (
+        <div className={clsx("mt-2 flex items-center gap-1.5 text-[12.5px]", msg.ok ? "text-green-600 dark:text-green-400" : "text-danger")}>
+          {msg.ok ? <CheckCircle2 size={14} /> : <XCircle size={14} />} {msg.text}
+        </div>
+      )}
+      <LimitSwitches provider="server" limits={limits} onLimits={onLimits} />
     </div>
   );
 }

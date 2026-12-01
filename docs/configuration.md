@@ -45,6 +45,7 @@ Keys are **not** in the data folder on macOS. Where each one is looked up, in or
 | DeepSeek | `deepseek-api-key` | `DEEPSEEK_API_KEY` | DeepSeek models, and DeepSeek's web search |
 | Claude | `anthropic-api-key` | `ANTHROPIC_API_KEY` | Claude models |
 | GLM | `glm-api-key` | `GLM_API_KEY` | GLM models |
+| Your server | `patchbay-server-key` | `PATCHBAY_SERVER_API_KEY` | Your own server's access key (optional) |
 | Tavily | `tavily-api-key` | `TAVILY_API_KEY` | Web search for DeepSeek and GLM (Tavily) |
 | GitHub | `github-token` | `GITHUB_TOKEN` | Read-only GitHub |
 
@@ -72,21 +73,22 @@ Stored in `data/settings.json`, edited in **Settings**. A missing field takes it
 | `claudeThinking` | `true` | Claude: thinking on in new chats (for models that can switch it off) |
 | `claudeEffort` | `"medium"` | Claude effort: `low`, `medium`, `high`, `xhigh` or `max` |
 | `glmEffort` | `"high"` | GLM effort: `low`, `high` or `max` (GLM always thinks) |
+| `server` | `{ "url": "", "model": "", "context": 0 }` | Your own server: its address, its model and its context window. Set by **Connect** in Settings, not by hand. |
 
 ### What each AI may do
 
-`limits` holds the switches from **Settings → AI providers → What … may do**, one set per provider (`deepseek`, `claude`, `glm`):
+`limits` holds the switches from **Settings → AI providers → What … may do**, one set per provider (`deepseek`, `claude`, `glm`, `server`):
 
-| Switch | Meaning | DeepSeek | Claude | GLM |
-|---|---|---|---|---|
-| `folders` | Read linked folders | on | off | off |
-| `edit` | Change files (Edit mode) | on | off | off |
-| `auto` | Auto mode, Run without asking | on | off | off |
-| `commands` | Run terminal commands | on | off | off |
-| `github` | Read GitHub | on | off | off |
-| `docs` | Save to the Docs folder | on | off | off |
-| `search` | Web search | on | off | off |
-| `code` | Code execution (Claude only) | off (always) | off | off (always) |
+| Switch | Meaning | DeepSeek | Claude | GLM | Your server |
+|---|---|---|---|---|---|
+| `folders` | Read linked folders | on | off | off | off |
+| `edit` | Change files (Edit mode) | on | off | off | off |
+| `auto` | Auto mode, Run without asking | on | off | off | off |
+| `commands` | Run terminal commands | on | off | off | off |
+| `github` | Read GitHub | on | off | off | off |
+| `docs` | Save to the Docs folder | on | off | off | off |
+| `search` | Web search | on | off | off | off |
+| `code` | Code execution (Claude only) | off (always) | off | off (always) | off (always) |
 
 ### Claude options
 
@@ -163,7 +165,7 @@ Set these in the environment of the server (or in a `.env.local` file in the app
 
 | Variable | Effect |
 |---|---|
-| `DEEPSEEK_API_KEY`, `ANTHROPIC_API_KEY`, `GLM_API_KEY`, `TAVILY_API_KEY`, `GITHUB_TOKEN` | Use this key instead of the stored one |
+| `DEEPSEEK_API_KEY`, `ANTHROPIC_API_KEY`, `GLM_API_KEY`, `PATCHBAY_SERVER_API_KEY`, `TAVILY_API_KEY`, `GITHUB_TOKEN` | Use this key instead of the stored one |
 | `DATA_DIR` | Keep the data folder somewhere else (the launcher's logs still go to `<app folder>/data`) |
 | `DEEPSEEK_BASE_URL`, `CLAUDE_API_BASE_URL`, `GLM_API_BASE_URL`, `TAVILY_BASE_URL`, `GITHUB_API_URL` | Send that service's requests elsewhere. **For testing only:** your key goes to whatever address you set. |
 

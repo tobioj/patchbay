@@ -1,13 +1,15 @@
 // Long chats: the earlier messages are summarized, and the AI continues from the summary.
 // Claude models that support it write the summary themselves (on-demand compaction); for DeepSeek,
-// GLM and the other Claude models the app asks the model to summarize a transcript. You still see the
+// GLM, your server and the other Claude models the app asks the model to summarize a transcript. You still see the
 // whole chat; only what's sent to the AI gets shorter.
 import "server-only";
 import type { ChatAccess } from "./access";
 import { claudeModelInfo, getClaudeClient } from "./claude";
 import { ClaudeSession } from "./claude-session";
-import { modelInfoFor, PROVIDER_NAME, providerOf, SMALL_MODEL, type ModelInfo, type OpenAIProvider } from "./models";
+import { modelInfoFor, PROVIDER_NAME, providerOf, serverModelInfo, SMALL_MODEL, type ModelInfo, type OpenAIProvider } from "./models";
 import { openAIClient } from "./providers";
+import type { ServerClient } from "./server";
+import { getSettings } from "./storage";
 import { summaryStart } from "./conversation";
 import { priceOf } from "./tokens";
 import type { Chat, ChatSummaryNote, Settings } from "./types";
@@ -20,7 +22,14 @@ const INSTRUCTIONS =
   "latest request. If there's an earlier summary, fold it in. Write compact notes. Don't call tools; reply with the summary only.";
 
 export async function modelInfo(model: string): Promise<ModelInfo> {
-  return providerOf(model) === "claude" ? claudeModelInfo(model) : modelInfoFor(model);
+  const provider = providerOf(model);
+  if (provider === "claude") return claudeModelInfo(model);
+  if (provider === "server") {
+    // The context window found when you connected the server.
+    const { server } = await getSettings();
+    return serverModelInfo(model, server.model || undefined, server.context);
+  }
+  return modelInfoFor(model);
 }
 
 // Should this reply start by summarizing? Yes once the last reply's conversation passed the
@@ -119,26 +128,44 @@ export async function summarizeChat(o: {
   }
 
   // DeepSeek and GLM: their Flash model writes the summary (cheap and fast, with a 1M-token window).
-  // DeepSeek's skips thinking; GLM's always thinks, so it gets room for that.
+  // DeepSeek's skips thinking; GLM's always thinks, so it gets room for that. Your server: its own
+  // model, without thinking, with a transcript cut to fit its (usually small) context window.
   const provider = info.provider as OpenAIProvider;
-  const model = SMALL_MODEL[provider];
   const client = await openAIClient(provider);
-  const res = await client.chat.completions.create(
-    {
-      model,
-      max_tokens: provider === "glm" ? 32_000 : 8000,
-      messages: [
-        { role: "system", content: INSTRUCTIONS },
-        { role: "user", content: transcript(chat, upto, 2_400_000) },
-      ],
-      ...((provider === "glm" ? { thinking: { type: "enabled" }, reasoning_effort: "high" } : { thinking: { type: "disabled" } }) as object),
-    },
-    { signal: o.signal },
-  );
-  const text = res.choices[0]?.message?.content?.trim() ?? "";
+  const server = provider === "server";
+  const model = server ? (client as ServerClient).modelName : SMALL_MODEL[provider as Exclude<OpenAIProvider, "server">];
+  const maxChars = server ? Math.max(8000, Math.floor((info.context - 6000) * 2.5)) : 2_400_000;
+  const options = provider === "glm" ? { thinking: { type: "enabled" }, reasoning_effort: "high" } : server ? { chat_template_kwargs: { enable_thinking: false } } : { thinking: { type: "disabled" } };
+  const request = {
+    model,
+    max_tokens: provider === "glm" ? 32_000 : server ? 4000 : 8000,
+    messages: [
+      { role: "system" as const, content: INSTRUCTIONS },
+      { role: "user" as const, content: transcript(chat, upto, maxChars) },
+    ],
+    ...(options as object),
+  };
+  let text: string;
+  let usage: Record<string, unknown> | undefined;
+  if (server) {
+    // Streamed: a slow server takes minutes to write a summary, and tunnels (like Cloudflare's) drop
+    // a request that sends nothing back for 100 seconds.
+    const stream = await client.chat.completions.create({ ...request, stream: true, stream_options: { include_usage: true } }, { signal: o.signal });
+    text = "";
+    for await (const chunk of stream) {
+      text += chunk.choices?.[0]?.delta?.content ?? "";
+      if (chunk.usage) usage = chunk.usage as unknown as Record<string, unknown>;
+    }
+    text = text.trim();
+  } else {
+    const res = await client.chat.completions.create(request, { signal: o.signal });
+    text = res.choices[0]?.message?.content?.trim() ?? "";
+    usage = res.usage as unknown as Record<string, unknown> | undefined;
+  }
   if (!text) throw new Error(`${PROVIDER_NAME[provider]} didn't return a summary.`);
-  const cost = costOfOpenAI(model, res.usage as unknown as Record<string, unknown> | undefined);
-  return { summary: { upto, text, model, createdAt: now, cost }, cost };
+  const by = server ? chat.model : model; // the chat's id for your server's model, so it's priced (free) and named like the chat
+  const cost = costOfOpenAI(by, usage);
+  return { summary: { upto, text, model: by, createdAt: now, cost }, cost };
 }
 
 // DeepSeek reports cache hits as prompt_cache_hit_tokens, GLM as prompt_tokens_details.cached_tokens.

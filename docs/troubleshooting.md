@@ -42,6 +42,10 @@ Find your problem below. If it isn't here, check the logs ([Seeing more detail](
 | A Claude model you expected is missing | The list comes from your key. Test the key in Settings to refresh it (it's otherwise refreshed every 12 hours). |
 | "This message is too large for Claude" | Remove some attachments (Claude's limit is 32 MB per request). |
 | "This chat is too long for GLM's context window" | **Summarize** in the token ring, or start a new chat. |
+| "Can't reach your server" | The server (or its tunnel) stopped, or its address changed. A new Colab session has a new address: paste it in **Settings → AI providers → Your server** and click **Connect**. |
+| "Your server rejected the access key" / "needs an access key" | The key must match the server's `--api-key`. Paste it in **Your server** and **Connect**. |
+| "This chat is too long for your server's context window" | **Summarize** in the token ring, start a new chat, or restart the server with a larger `--ctx-size`. |
+| "Your server took too long to start answering" | Tunnels give up after about 100 seconds without a reply. Retry, or summarize the chat so the server has less to read. |
 | A reply says another Claude model answered | Claude's safety checks flagged the request and the fallback model answered. Switch it off in **Settings → AI providers → Web search and safety options**. |
 | Costs look high | Thinking, Max effort, helpers and long chats all use more tokens. DeepSeek also charges double at peak times (01:00–04:00 and 06:00–10:00 UTC, weekdays). Hover the token ring to see where it went. |
 

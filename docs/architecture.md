@@ -92,7 +92,7 @@ sequenceDiagram
 2. **The user message.** `buildUserMessage()` in `lib/conversation.ts` folds text attachments into the message, saves images and PDFs to `data/uploads`, and keeps PDF text for models that can't read PDFs.
 3. **Access.** `resolveAccess()` works out what the AI may do right now: see [Permissions](#permissions).
 4. **Summary.** If the chat is past its long-chat threshold, it's summarized first: see [Long chats](#long-chats).
-5. **Session.** The provider comes from the model id (`providerOf()` in `lib/models.ts`: `deepseek*` → DeepSeek, `glm*` → GLM, anything else → Claude). The system prompt is assembled in `lib/conversation.ts` in this order: your Settings instructions, project context and files, today's date, the folder section (folder maps and the mode's instructions), then the Terminal, Docs, GitHub, Web search and Code sections, helpers, skills, and a final "your tools right now" list. Project context goes first because it rarely changes, so providers can cache it.
+5. **Session.** The provider comes from the model id (`providerOf()` in `lib/models.ts`: `deepseek*` → DeepSeek, `glm*` → GLM, `server-*` → your own server, anything else → Claude). The system prompt is assembled in `lib/conversation.ts` in this order: your Settings instructions, project context and files, today's date, the folder section (folder maps and the mode's instructions), then the Terminal, Docs, GitHub, Web search and Code sections, helpers, skills, and a final "your tools right now" list. Project context goes first because it rarely changes, so providers can cache it.
 6. **The tool loop** (`app/api/chat/route.ts`, up to `MAX_TOOL_ROUNDS = 80`). Each round:
    - delivers any queued messages and finished helper reports;
    - streams one model call, forwarding thinking, text and tool calls as events;
@@ -101,7 +101,7 @@ sequenceDiagram
    - hands the results back to the session.
 
    The loop ends when the model answers without tool calls. A cut-off answer (`length`) gets a "continue" note; a refusal gets a note; Claude's `pause_turn` continues the loop.
-7. **Saving.** Empty steps are dropped, the reply is saved right after the message it answers, and a chat still called "New chat" gets an automatic title from the provider's small model (Claude Haiku 4.5, V4.1 Flash with thinking off, or GLM-5.3 Flash), falling back to the first seven words.
+7. **Saving.** Empty steps are dropped, the reply is saved right after the message it answers, and a chat still called "New chat" gets an automatic title from the provider's small model (Claude Haiku 4.5, V4.1 Flash with thinking off, GLM-5.3 Flash, or your server's own model), falling back to the first seven words.
 
 ### The event stream
 
@@ -210,6 +210,7 @@ sequenceDiagram
 | Other Claude models | The chat's own model, from a text transcript |
 | DeepSeek | V4.1 Flash, thinking off |
 | GLM | GLM-5.3 Flash |
+| Your server | Its own model, thinking off, streamed (tunnels drop silent requests), from a transcript cut to fit its context window |
 
 The summary is saved as `chat.summary` and replaces the messages it covers when the conversation is sent; you still see them all. Its cost is added to the chat's total. It runs at the start of a reply, or when you click **Summarize**.
 
@@ -302,10 +303,11 @@ All under `app/api/`, all local-only.
 │   ├── tokens.ts            DeepSeek and GLM prices, token estimates
 │   ├── access.ts            what the AI may do in this reply
 │   ├── conversation.ts      system prompt, history, user messages, titles
-│   ├── session.ts           DeepSeek and GLM sessions (OpenAI-style)
+│   ├── session.ts           DeepSeek, GLM and your server's sessions (OpenAI-style)
 │   ├── claude.ts            Claude client, model list, files, titles
 │   ├── claude-session.ts    Claude session and server tools
 │   ├── deepseek.ts, glm.ts  provider clients and error messages
+│   ├── server.ts            your own server: address checks, connecting, client, errors
 │   ├── providers.ts         picks the OpenAI-style client and session
 │   ├── tools.ts, files.ts   read-only folder tools, file access
 │   ├── folders.ts, roots.ts which folders a chat can use, path mapping

@@ -1,10 +1,14 @@
 // POST /api/settings/test?provider=… — checks a key works without spending anything.
 // DeepSeek, Claude and GLM: list models (for Claude, this also refreshes the model picker). Tavily: reads this month's usage.
+// Your server: connects again and updates its model and context window (asks it for one token).
 import { APIError } from "openai";
 import { claudeModels, friendlyClaudeError } from "@/lib/claude";
 import { friendlyError, getClient } from "@/lib/deepseek";
 import { friendlyGlmError, getGlmClient } from "@/lib/glm";
 import { githubAccount, githubRepoExists } from "@/lib/github";
+import { getSecret } from "@/lib/secrets";
+import { probeServer } from "@/lib/server";
+import { getSettings, saveServerConfig } from "@/lib/storage";
 import { tavilyUsage } from "@/lib/websearch";
 
 export async function POST(req: Request) {
@@ -32,6 +36,17 @@ export async function POST(req: Request) {
         return Response.json({ ok: true, models: models?.data.map((m) => m.id) });
       } catch (e) {
         return Response.json({ ok: false, error: friendlyGlmError(e) });
+      }
+    }
+    if (provider === "server") {
+      const { server } = await getSettings();
+      if (!server.url) return Response.json({ ok: false, error: "Your server isn't connected yet." });
+      try {
+        const found = await probeServer(server.url, (await getSecret("server")).key);
+        await saveServerConfig({ url: server.url, model: found.model, context: found.context });
+        return Response.json({ ok: true, server: { url: server.url, model: found.model, context: found.context }, contextKnown: found.contextKnown });
+      } catch (e) {
+        return Response.json({ ok: false, error: (e as Error).message });
       }
     }
     if (provider === "tavily") {

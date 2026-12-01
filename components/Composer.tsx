@@ -662,7 +662,7 @@ export function Composer(p: ComposerProps) {
   );
 }
 
-// The models you can pick, grouped (DeepSeek, then Claude by family, newest first, then GLM).
+// The models you can pick, grouped (DeepSeek, then Claude by family, newest first, then GLM, then your server).
 export function ModelList({ models, current, onPick }: { models: ModelInfo[]; current: string; onPick: (id: string) => void }) {
   const groups: { name: string; list: ModelInfo[] }[] = [];
   for (const m of models) {
@@ -743,7 +743,9 @@ function TokenMeter(t: {
             <div className="mt-2 text-[11.5px] leading-snug text-faint">
               {t.provider === "claude"
                 ? "Every message resends the whole chat. Repeated context is cached and costs 10–20× less."
-                : t.provider === "glm"
+                : t.provider === "server"
+                  ? "Every message resends the whole chat; your server reuses what it already read. No per-token cost: you pay for the server itself."
+                  : t.provider === "glm"
                   ? "Every message resends the whole chat. Repeated context is cached and costs ~5× less."
                   : `Every message resends the whole chat. Repeated context is cached and costs ~50× less. ${isPeak() ? "Peak hours now: prices are doubled." : "Off-peak now: half price."}`}
             </div>

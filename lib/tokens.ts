@@ -4,6 +4,7 @@
 // Claude: see claudePrice() in models.ts (no peak hours).
 // GLM: USD per 1M tokens, Z.ai's pay-as-you-go prices (no peak hours). Source: docs.z.ai/guides/overview/pricing
 // (October 2026).
+// Your server: free per token (you pay for the machine, e.g. Colab compute units, not per reply).
 import { claudePrice, providerOf, WEB_SEARCH_PRICE } from "./models";
 import type { Usage } from "./types";
 
@@ -35,6 +36,7 @@ export function priceOf(model: string, u: Counts, when = new Date()): number | n
     const tokens = u.cacheMissTokens * p.input + (u.cacheWriteTokens ?? 0) * p.input * 1.25 + u.cacheHitTokens * p.cacheRead + u.completionTokens * p.output;
     return tokens / 1_000_000 + (u.searches ?? 0) * WEB_SEARCH_PRICE;
   }
+  if (providerOf(model) === "server") return 0;
   if (providerOf(model) === "glm") {
     const p = GLM_PRICES[model] ?? GLM_PRICES["glm-5.3"];
     return (u.cacheHitTokens * p.cacheHit + u.cacheMissTokens * p.cacheMiss + u.completionTokens * p.output) / 1_000_000;

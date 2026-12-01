@@ -58,11 +58,11 @@ Together these stop a web page you visit from reading your files or sending mess
 | **Windows** | `data\secrets\<service>.dpapi`, encrypted with **DPAPI** for your Windows account (`ConvertFrom-SecureString`). The key is passed to PowerShell through an environment variable, not the command line. An older plain-text copy in `settings.json` is encrypted and removed the first time it's read. |
 | **Other systems (Linux)** | **Plain text** in `data/settings.json`. There's no keychain integration yet; protect the folder, or use environment variables. |
 
-**Environment variables win.** `DEEPSEEK_API_KEY`, `ANTHROPIC_API_KEY`, `GLM_API_KEY`, `TAVILY_API_KEY` and `GITHUB_TOKEN` override the stored keys. If your shell exports one of these for another tool, Patchbay uses it; Settings shows the key's source (*environment*, *Keychain*, *Windows*, *settings*).
+**Environment variables win.** `DEEPSEEK_API_KEY`, `ANTHROPIC_API_KEY`, `GLM_API_KEY`, `PATCHBAY_SERVER_API_KEY`, `TAVILY_API_KEY` and `GITHUB_TOKEN` override the stored keys. If your shell exports one of these for another tool, Patchbay uses it; Settings shows the key's source (*environment*, *Keychain*, *Windows*, *settings*).
 
 **Never sent to the browser.** The interface only ever receives whether a key is set, where it came from, and its **last four characters** (to help you tell keys apart).
 
-**Each key goes only to its own provider:** DeepSeek to `api.deepseek.com`, Claude to `api.anthropic.com`, GLM to `api.z.ai`, Tavily to `api.tavily.com`, GitHub to `api.github.com`. Patchbay deliberately **ignores `ANTHROPIC_BASE_URL` and `ANTHROPIC_AUTH_TOKEN`** (which Claude Code and similar tools set for themselves) and never reads `ZAI_*`, so a variable meant for another tool can't redirect your key. The explicit overrides `DEEPSEEK_BASE_URL`, `CLAUDE_API_BASE_URL`, `GLM_API_BASE_URL`, `TAVILY_BASE_URL` and `GITHUB_API_URL` exist for testing; **if you set one, your key goes to that address**, so only point them at something you control.
+**Each key goes only to its own provider:** DeepSeek to `api.deepseek.com`, Claude to `api.anthropic.com`, GLM to `api.z.ai`, Tavily to `api.tavily.com`, GitHub to `api.github.com`, and your server's key only to the address you connected. That address must be `https://` unless it's this computer or a private network, and requests to it never follow redirects. Patchbay deliberately **ignores `ANTHROPIC_BASE_URL` and `ANTHROPIC_AUTH_TOKEN`** (which Claude Code and similar tools set for themselves) and never reads `ZAI_*`, so a variable meant for another tool can't redirect your key. The explicit overrides `DEEPSEEK_BASE_URL`, `CLAUDE_API_BASE_URL`, `GLM_API_BASE_URL`, `TAVILY_BASE_URL` and `GITHUB_API_URL` exist for testing; **if you set one, your key goes to that address**, so only point them at something you control.
 
 **Keys never reach commands.** Terminal commands get a minimal environment without any of Patchbay's keys (see [Terminal commands](#terminal-commands)).
 
@@ -70,7 +70,7 @@ Together these stop a web page you visit from reading your files or sending mess
 
 | Destination | What's sent | When |
 |---|---|---|
-| **The chat's provider** (DeepSeek, Anthropic or Z.ai) | Your messages, attachments, project context and files, and everything the AI reads or runs in that chat (file contents, command output, search results). Titles and summaries go to the same provider's small model. | Every reply |
+| **The chat's provider** (DeepSeek, Anthropic, Z.ai or your own server) | Your messages, attachments, project context and files, and everything the AI reads or runs in that chat (file contents, command output, search results). Titles and summaries go to the same provider's small model. | Every reply |
 | **Anthropic's code sandbox** | Data files you attach while **Code** is on (CSV, Excel, JSON…) | Claude chats with Code on |
 | **Tavily** or **DeepSeek's search** | Search queries and page addresses | DeepSeek / GLM chats with Search on. With *DeepSeek* chosen, a GLM chat's searches go to DeepSeek with your DeepSeek key. |
 | **Anthropic's web tools** | Search queries and page addresses | Claude chats with Search on |
@@ -82,7 +82,7 @@ Nothing else is sent anywhere: no analytics, no telemetry, no update checks.
 
 What the AI can do in a reply is decided in layers, and **each layer can only take away** ([Architecture → Permissions](architecture.md#permissions)):
 
-1. **Settings → AI providers → What … may do:** switches per provider for reading folders, changing files, Auto mode, running commands, reading GitHub, saving docs, web search and (Claude) code execution. **Claude and GLM start with everything off.** DeepSeek starts with them on, because it had these abilities before the switches existed.
+1. **Settings → AI providers → What … may do:** switches per provider for reading folders, changing files, Auto mode, running commands, reading GitHub, saving docs, web search and (Claude) code execution. **Claude, GLM and your server start with everything off.** DeepSeek starts with them on, because it had these abilities before the switches existed.
 2. **The project:** which folders, whether the terminal is on, which GitHub repos, which Docs folder.
 3. **The chat:** its folders, project folders switched off, and the Search / GitHub / Code / Helpers toggles.
 4. **The mode:** **Ask** and **Plan** can't change anything; **Edit** asks before every change; **Auto** doesn't ask for file changes.
